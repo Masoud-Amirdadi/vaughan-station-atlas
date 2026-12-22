@@ -1,8 +1,12 @@
 # Vaughan Fire Services — Station Atlas
 
-An interactive map of Vaughan fire-service activity for 2023–2025. Explore overall, station and yearly views of incidents, response times, occupied time and estimated idle capacity, with charts and station popups.
+Explore response times, idle capacity, station comparisons and truck activity in Vaughan from 2023 to 2025.
 
-Acknowledgement: Vaughan Fire and Rescue Service contributed the incident data used in the atlas.
+Vaughan Fire and Rescue Service contributed the incident data.
+
+## Incident locations
+
+Blue circles show incident counts in approximate 500-metre areas. Larger circles represent more incidents. The Atlas matches street addresses to York Region address points locally, then groups the matches into grid cells. The circles represent area totals, not postal codes or individual properties. Unmatched incidents remain in the overall totals.
 
 ## View locally
 
@@ -11,8 +15,6 @@ Run `python -m http.server 8000 --bind 127.0.0.1 --directory dist` from this fol
 ## GitHub Pages
 
 Upload the contents of the supplied GitHub ZIP to a repository. Under **Settings → Pages**, choose **GitHub Actions**. The included workflow publishes `dist/` when changes are pushed to `main`, or can be run manually.
-
-Incident popups show annual counts by broad category in approximate 500-metre areas. The distributed data excludes incident IDs, exact addresses, dates, times, detailed call descriptions, unit identifiers and individual durations. The unlocated download contains only year/category totals. Original source CSVs remain outside the distribution. Generalization reduces disclosure but does not guarantee anonymity. Operating-unit counts and idle capacity are estimates, as described in its **About data** panel.
 
 Map: © OpenStreetMap contributors. Municipal boundary: York Region. Built with Leaflet and Chart.js; their licences are included in `dist/vendor/`.
 

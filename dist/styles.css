@@ -80,3 +80,58 @@ th{font-size:10px}
 #truck-view-content[hidden]{display:none}.panel-scroll.trucks-active>:not(.selection-context):not(#truck-view-content){display:none!important}.map-brand .view-tabs button{white-space:nowrap}
 
 .truck-table-scroll th{white-space:normal;line-height:1.35;vertical-align:bottom}
+
+[hidden]{display:none!important}
+.workspace .map-brand .view-tabs{width:auto;flex:1;max-width:660px;padding:6px 12px}
+.map-brand .view-tabs button{flex:auto;font-size:13px;padding:11px 10px}
+.guide-link{border:0;background:none;color:#355d78;font-weight:600;margin:0 14px 0 auto;white-space:nowrap}
+.panel-top h2#view-title{font-size:21px;letter-spacing:-.6px;line-height:1.22}
+.panel-top .eyebrow,.selection-context,.panel-footer,.threshold-summary,.map-hint,.chart-label{display:none}
+#kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:0}
+#kpis .kpi{padding:13px 7px;text-align:center;background:white;border:1px solid #dce5e7;border-radius:10px;color:#183f55}
+#kpis .kpi:hover,.more summary:hover{background:#eef5f6}
+#kpis small{font-size:12px;display:block;letter-spacing:0;text-transform:none}
+#kpis strong{display:block;font-size:clamp(18px,1.6vw,25px);margin-top:7px;white-space:nowrap}
+#reading,#benchmark,.illustration{font-size:14px;line-height:1.5;color:#254d60;background:#eaf3f5;padding:12px 15px;border-radius:9px;margin:12px 0 18px}
+.more{border-top:1px solid #d8e2e5}
+.more summary{padding:16px 3px;color:#274b60;cursor:pointer;font-size:14px;font-weight:600}
+#choices{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+#choices label{display:flex;align-items:center;gap:4px;border:1px solid #d3dfe4;border-radius:6px;padding:6px;cursor:pointer;font-size:13px}
+#units-demo,.illustration:has(.pair){display:flex;justify-content:space-around;text-align:center;font-size:12px;margin:15px 0;gap:6px}
+.pair{display:flex;gap:4px;margin:9px 0;justify-content:center}
+.pair i{background:#527861;color:white;padding:6px;border-radius:5px;font-style:normal}
+.pair i.out{background:#aa5142}
+#methods{max-height:82dvh;width:min(580px,94vw);padding:0;overflow:hidden}
+#methods[open]{display:flex;flex-direction:column}
+#methods form{display:flex;align-items:center;justify-content:space-between;padding:16px 22px;border-bottom:1px solid var(--line)}
+#methods h2{margin:0}
+#methods .dialog-close{float:none;font-size:14px;padding:8px 12px;background:#eef4f6;border-radius:6px}
+#definitions{position:relative;overflow-y:auto;overscroll-behavior:contain;padding:0 22px 16px}
+#methods section{padding:13px 0;border-bottom:1px solid #dde4e8}
+
+#methods p,.chart-footnote,.truck-deployment-summary p,.truck-deployment-summary small{font-size:13px;line-height:1.5}
+[data-metric=response] .station-pin{background:#225b78}
+[data-metric=idle] .station-pin{background:#46705a}
+[data-metric=assignments] .station-pin{background:#784e70}
+.station-pin.selected{outline:4px solid #edaa44}
+.threshold-chart-wrap{height:260px}
+@media(max-width:1050px){.map-brand .live-tag,.map-brand p{display:none}.map-brand .view-tabs button{font-size:12px;padding:9px 5px}.guide-link{margin:0 5px}}
+@media(max-width:760px){.workspace .map-brand .view-tabs{display:grid;grid-template-columns:1fr 1fr;max-width:none}.guide-link{position:absolute;right:14px;top:20px}.map-brand .live-tag{display:none}.insight-panel{height:auto;overflow:visible}.panel-scroll{overflow:visible}}
+
+[data-metric=response] .legend-station{background:#225b78;border-color:#225b78}
+[data-metric=idle] .legend-station{background:#46705a;border-color:#46705a}
+[data-metric=assignments] .legend-station{background:#784e70;border-color:#784e70}
+.comparison-card th{white-space:normal}
+#choices{margin-top:12px}
+.layer-control:not(:has(#show-incidents:checked)) :is(#incident-status,#map-count,.map-filter-note){display:none}
+
+#reading{margin:10px 0 14px;padding:10px 13px;font-size:13px}
+#primary .chart-card{padding:16px}
+#primary .card-heading h3,.more summary{font-size:15px}
+#primary .threshold-key{font-size:12px}
+.map-bottom .legend{gap:7px}
+.map-bottom .legend-station{display:none}
+.layer-control .map-filter-note{margin-top:6px}
+#primary .threshold-chart-wrap{height:238px}
+#kpis button{cursor:pointer}
+#kpis button:focus-visible,.guide-link:focus-visible{outline:3px solid #287498}

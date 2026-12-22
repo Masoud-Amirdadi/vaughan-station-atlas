@@ -9,7 +9,7 @@
   const pct = value => `${fixed(value * 100)}%`;
   const yearLabel = year => year === 'all' ? '2023–2025' : year;
   const palette = ['#355d78','#8ba9b3','#bf8659'];
-  const state = {station:'all',year:'all',view:'overall',breakdown:'Annual',mapMetric:'incidents',showIncidents:true,status:'all'};
+  const state = {station:'all',year:'all',view:'response',breakdown:'Annual',mapMetric:'response',showIncidents:true,status:'all'};
   const charts = {};
   let map, stationLayer, incidentLayer, boundaryLayer, markers = {}, currentIncidents = [], renderToken = 0;
   if (!D || !window.L || !window.Chart) {
@@ -21,7 +21,7 @@
   const scope = (station=state.station, year=state.year) => D.scopes[`${station}|${year}`];
   const annual = (station=state.station, year=state.year) => scope(String(station),String(year)).Annual[0];
   const selectedStation = () => D.stations.find(s => String(s.id) === state.station);
-  const selectedResponses = incident => incident.responses.filter(r => state.station === 'all' || String(r[1]) === state.station);
+  const selectedResponses = incident => incident.responses.filter(r => state.view==='compare' ? !chosen.size || chosen.has(String(r[1])) : state.station === 'all' || String(r[1]) === state.station);
   const isLocated = incident => D.addresses[incident.address].lat !== null;
   function filterIncidents() {
     return D.incidents.filter(i => {
@@ -34,14 +34,22 @@
     });
   }
   function setView(view) {
+    if(view==='compare' && state.station!=='all') chosen.add(state.station);
     state.view=view;
-    if (view === 'overall') {state.station='all';state.year='all';}
-    if (view === 'station' && state.station === 'all') state.station='1';
-    if (view === 'year') {state.station='all';if(state.year==='all') state.year='2025';}
-    render({locate:view==='station'});
+    state.mapMetric={response:'response',idle:'idle',compare:'incidents',trucks:'assignments'}[view];
+    render();
+  }
+  const chosen=new Set();
+  function toggleStation(id){
+    id=String(id);
+    if(chosen.has(id)) chosen.delete(id);
+    else chosen.add(id);
+    render();
   }
   function selectStation(id, locate=true) {
-    state.station=String(id);if(state.view!=='trucks')state.view='station';render({locate});
+    if(state.view==='compare') return toggleStation(id);
+    state.station=String(id);
+    render({locate});
   }
   function updateControls() {
     $('station-select').value=state.station;$('year-select').value=state.year;
@@ -49,7 +57,7 @@
     const station=selectedStation();
     const trucksView=state.view==='trucks';
     $('truck-view-content').hidden=!trucksView;
-    $('panel-scroll').classList.toggle('trucks-active',trucksView);
+    $('map-metric').value=state.mapMetric;
     $('breakdown-select').querySelector('option[value="Annual"]').textContent=state.station==='all'&&state.year!=='all'?'By station':state.year!=='all'?'Selected year':'By year';
     $('view-title').textContent=state.view==='trucks'?'Trucks':station?`Station ${station.label}`:state.year!=='all'?`${state.year} in focus`:'Analytics';
     $('selection-context').textContent=`${station?`Station ${station.label}`:'All 10 stations'} · ${yearLabel(state.year)}`;
@@ -58,16 +66,7 @@
     const s=annual();const station=selectedStation();
     const incidentTotal=station?s.incidents:(state.year==='all'?Object.values(D.rawIncidentTotals).reduce((a,b)=>a+b,0):D.rawIncidentTotals[state.year]);
     const unitCount=station?station.units:D.stations.reduce((n,s)=>n+s.units,0);
-    const kpis=[
-      ['Unique incidents',num(incidentTotal),'',station?'Non-cancelled station involvement':'All source incidents, including cancellations'],
-      ['Estimated operating units',num(unitCount),'',station?'Inferred from response activity':'Across 10 stations · inferred complement'],
-      ['Average response',fixed(s.avg),'min',`90th percentile ${fixed(s.p90)} min`],
-      ['Estimated idle capacity',fixed(s.idle_pct*100),'%',`${num(s.idle)} idle unit-hours`],
-    ];
-    $('kpis').innerHTML=kpis.map(([label,value,unit,note])=>`<div class="kpi"><small>${label}</small><strong>${value}<span>${unit}</span></strong><p>${note}</p></div>`).join('');
-    $('station-detail').hidden=!station;
-    if(station) $('station-detail').innerHTML=`<strong>${esc(station.address)}</strong><p>${station.units} estimated operating unit${station.units>1?'s':''} · ${esc(station.listedUnits.join(', '))}</p><p>Listed apparatus are not a count of staffed units. Selection follows unit codes, not incident district.</p>`;
-    const details=[['Incidents with a non-cancelled mapped response',num(s.incidents)],['Non-cancelled unit responses',num(s.responses)],['Cancelled unit responses',num(s.cancelled)],['Average processing & turnout',`${fixed(s.turnout)} min`],['Average occupied · non-cancelled',`${fixed(s.occupied)} min`],['Average occupied · cancelled',`${fixed(s.cancel_occupied)} min`],['Station time with no occupied units',pct(s.empty_pct)],['Station-hours above estimated complement',`${fixed(s.excess,1)} h`],['Zero response times',`${num(s.zero_response)} (${pct(s.zero_response/s.responses)})`],['Zero occupied times',`${num(s.zero_occupied)} (${pct(s.zero_occupied/(s.responses+s.cancelled))})`]];
+    const details=[['Unique incidents in scope',num(incidentTotal)],['Estimated operating units',num(unitCount)],['Incidents with a non-cancelled mapped response',num(s.incidents)],['Non-cancelled unit responses',num(s.responses)],['Cancelled unit responses',num(s.cancelled)],['Average processing & turnout',`${fixed(s.turnout)} min`],['Average occupied · non-cancelled',`${fixed(s.occupied)} min`],['Average occupied · cancelled',`${fixed(s.cancel_occupied)} min`],['Station time with no occupied units',pct(s.empty_pct)],['Station-hours above estimated complement',`${fixed(s.excess,1)} h`],['Zero response times',`${num(s.zero_response)} (${pct(s.zero_response/s.responses)})`],['Zero occupied times',`${num(s.zero_occupied)} (${pct(s.zero_occupied/(s.responses+s.cancelled))})`]];
     $('detail-metrics').innerHTML=details.map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
   }
   function drawChart(id,type,data,options={}) {
@@ -107,41 +106,42 @@
     drawChart('idle-chart','bar',{labels,datasets:[{label:'Idle capacity',data:rows.map(r=>r.idle_pct*100),backgroundColor:'#60836e',borderRadius:2,maxBarThickness:40},{label:'Occupied capacity',data:rows.map(r=>(1-r.idle_pct)*100),backgroundColor:'#caa37c',maxBarThickness:40}]},{scales:{x:{...scales.x,stacked:true},y:{...scales.y,stacked:true,max:100,ticks:{font:fonts,callback:v=>`${v}%`}}},plugins:{legend,tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${fixed(c.raw)}%`}}}});
   }
   function updateComparison() {
-    $('comparison-body').innerHTML=D.stations.map(st=>{
+    $('comparison-body').innerHTML=D.stations.filter(st=>!chosen.size||chosen.has(String(st.id))).map(st=>{
       const s=annual(String(st.id),state.year);
-      return `<tr class="${state.station===String(st.id)?'selected':''}" data-station="${st.id}"><td><button data-station="${st.id}"><span class="table-dot"></span>7-${st.id}</button></td><td>${num(s.incidents)}</td><td>${fixed(s.avg)} min</td><td>${pct(s.idle_pct)}</td></tr>`;
+      return `<tr class="${state.station===String(st.id)?'selected':''}" data-station="${st.id}"><td><button data-station="${st.id}"><span class="table-dot"></span>7-${st.id}</button></td><td>${num(s.incidents)}</td><td>${clock(s.avg)}</td><td>${pct(s.idle_pct)}</td><td>${pct(s.empty_pct)}</td><td>${st.units}</td></tr>`;
     }).join('');
   }
   function updateThresholds() {
     const summarize=window.VFRS_THRESHOLDS.summarize;
-    const total=summarize(D.incidents,state.station,state.year);
-    $('threshold-summary').innerHTML=[[4,total.within4,total.rate4],[6,total.within6,total.rate6]].map(([minutes,count,rate])=>`<div><small>Within ${minutes} minutes</small><strong>${rate===null?'—':pct(rate)}</strong><span>${num(count)} of ${num(total.total)} unit responses</span></div>`).join('');
+
+
     const groups=state.station==='all'?D.stations.map(st=>({label:st.label,station:String(st.id),year:state.year})):state.year==='all'?['2023','2024','2025'].map(year=>({label:year,station:state.station,year})):[{label:state.year,station:state.station,year:state.year}];
     const rows=groups.map(g=>({...g,...summarize(D.incidents,g.station,g.year)}));
     const labels=['Within 4 min','Over 4 to 6 min','Over 6 min'];
     const keys=['within4','between4and6','above6'];
-    drawChart('threshold-chart','bar',{labels:rows.map(r=>r.label),datasets:keys.map((key,i)=>({label:labels[i],data:rows.map(r=>r.total?r[key]/r.total*100:null),backgroundColor:['#547b67','#c4a16c','#b65c51'][i],maxBarThickness:40}))},{scales:{x:{stacked:true,grid:{display:false},ticks:{font:{size:10},autoSkip:false},border:{display:false}},y:{stacked:true,min:0,max:100,ticks:{callback:v=>`${v}%`,font:{size:10}},grid:{color:'#edf0ed'},border:{display:false}}},plugins:{tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${fixed(c.raw)}% (${num(rows[c.dataIndex][keys[c.datasetIndex]])} responses)`}}}});
-    $('threshold-scope').textContent=`${selectedStation()?`Station ${selectedStation().label}`:'All mapped stations'} · ${yearLabel(state.year)} · ${num(total.total)} responses. Bands are mutually exclusive; the ≤6-minute summary includes the ≤4-minute group.`;
+    drawChart('threshold-chart','bar',{labels:rows.map(r=>r.label),datasets:keys.map((key,i)=>({label:labels[i],data:rows.map(r=>r.total?r[key]/r.total*100:null),backgroundColor:['#547b67','#c4a16c','#b65c51'][i],maxBarThickness:40}))},{indexAxis:'y',scales:{y:{stacked:true,grid:{display:false},ticks:{font:{size:11},autoSkip:false},border:{display:false}},x:{stacked:true,min:0,max:100,ticks:{callback:v=>`${v}%`,font:{size:10}},grid:{color:'#edf0ed'},border:{display:false}}},plugins:{tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${fixed(c.raw)}% (${num(rows[c.dataIndex][keys[c.datasetIndex]])} responses)`}}}});
+    $('threshold-scope').textContent='The six-minute total includes responses within four minutes.';
   }
   function stationPopup(st) {
     const s=annual(String(st.id),state.year);
-    return `<div class="popup-eyebrow">VAUGHAN FIRE SERVICES</div><div class="popup-title">Station ${st.label}</div><div class="popup-address">${esc(st.address)}</div><div class="popup-metrics"><div class="popup-metric"><small>Incidents responded</small><b>${num(s.incidents)}</b></div><div class="popup-metric"><small>Estimated operating units</small><b>${st.units}</b></div><div class="popup-metric"><small>Average response</small><b>${fixed(s.avg)} <em>min</em></b></div><div class="popup-metric"><small>Average occupied</small><b>${fixed(s.occupied)} <em>min</em></b></div></div><div class="popup-idle">Estimated idle capacity <b>${pct(s.idle_pct)}</b><div class="popup-track"><i style="width:${s.idle_pct*100}%"></i></div></div><div class="popup-scope">${yearLabel(state.year)} · Non-cancelled response statistics<br>Cancelled assignments are included in occupancy.<br><b>Recorded trucks:</b> ${window.VFRS_TRUCKS?.records.filter(r=>r.station===st.id&&r.year===state.year).map(r=>esc(r.truck)).join(", ")||"None in selected year"}</div>`;
+    return `<div class="popup-eyebrow">VAUGHAN FIRE SERVICES</div><div class="popup-title">Station ${st.label}</div><div class="popup-address">${esc(st.address)}</div><div class="popup-metrics"><div class="popup-metric"><small>Incidents responded</small><b>${num(s.incidents)}</b></div><div class="popup-metric"><small>Estimated operating units</small><b>${st.units}</b></div><div class="popup-metric"><small>Average response</small><b>${clock(s.avg)}</b></div><div class="popup-metric"><small>Average occupied</small><b>${fixed(s.occupied)} <em>min</em></b></div></div><div class="popup-idle">Estimated idle capacity <b>${pct(s.idle_pct)}</b><div class="popup-track"><i style="width:${s.idle_pct*100}%"></i></div></div><div class="popup-scope">${yearLabel(state.year)} · Non-cancelled response statistics<br>Cancelled assignments are included in occupancy.<br><b>Recorded trucks:</b> ${window.VFRS_TRUCKS?.records.filter(r=>r.station===st.id&&r.year===state.year).map(r=>esc(r.truck)).join(", ")||"None in selected year"}</div>`;
   }
   function updateStationMarkers(locate=false) {
     map.stop();
     map.eachLayer(layer=>{if(layer instanceof L.Popup)map.removeLayer(layer);});
     stationLayer.clearLayers();markers={};
     D.stations.forEach(st=>{
-      const s=annual(String(st.id),state.year);const selected=state.station===String(st.id);
-      const metric=state.mapMetric==='response'?`${fixed(s.avg)} min response`:state.mapMetric==='idle'?`${pct(s.idle_pct)} idle capacity`:`${num(s.incidents)} incidents`;
-      const shortMetric=state.mapMetric==='response'?`${fixed(s.avg)} min`:state.mapMetric==='idle'?pct(s.idle_pct):num(s.incidents);
+      const s=annual(String(st.id),state.year);const selected=state.view==='compare'?chosen.has(String(st.id)):state.station===String(st.id);
+      const count=truckRows().filter(r=>r.station===st.id).reduce((n,r)=>n+r.assignments,0);
+      const shortMetric={empty:pct(s.empty_pct),units:st.units,response:clock(s.avg),idle:pct(s.idle_pct),incidents:num(s.incidents),assignments:num(count)}[state.mapMetric];
+      const metric=shortMetric+' '+$('map-metric').selectedOptions[0].textContent;
       const marker=L.marker([st.lat,st.lng],{icon:L.divIcon({className:'station-marker',html:`<div class="station-pin ${selected?'selected':''}">${st.label}</div><div class="station-badge">${shortMetric}</div>`,iconSize:[38,54],iconAnchor:[19,19],popupAnchor:[0,-22]}),title:`Station ${st.label}, ${st.address}, ${metric}`,alt:`Station ${st.label}`,zIndexOffset:selected?1000:100});
       marker.bindPopup(stationPopup(st),{className:'station-popup',maxWidth:310,minWidth:280,autoPanPaddingTopLeft:[35,210],autoPanPaddingBottomRight:[35,100]});
       marker.bindTooltip(`Station ${st.label} · ${metric}`,{direction:'top',offset:[0,-20],className:'station-tooltip'});
       marker.on('click',()=>selectStation(st.id,false));marker.addTo(stationLayer);markers[st.id]=marker;
     });
     const station=selectedStation();
-    if(station) {
+    if(station && state.view!=='compare') {
       if(locate)map.flyTo([station.lat,station.lng],Math.max(map.getZoom(),12),{duration:.55});
       markers[station.id].openPopup();
     }
@@ -153,7 +153,7 @@
   }
   function incidentPopup(group) {
     const rows=categoryRows(group.incidents);
-    return `<div class="incident-popup"><span class="popup-eyebrow">AREA SUMMARY</span><h4>Incident activity</h4><div class="incident-total"><strong>${num(group.incidents.length)}</strong><span>incidents in this selection</span></div><p class="area-note">Approximate 500-metre area · ${yearLabel(state.year)}</p><table class="category-table"><caption class="sr-only">Incidents by year and broad category</caption><thead><tr><th>Year</th><th>Category</th><th>Count</th></tr></thead><tbody>${rows.map(([year,category,count])=>`<tr><td>${esc(year)}</td><td><span class="category-chip">${esc(category)}</span></td><td>${num(count)}</td></tr>`).join('')}</tbody></table><p class="privacy-note">Locations are generalized. Individual incident details are not displayed.</p></div>`;
+    return `<div class="incident-popup"><span class="popup-eyebrow">AREA SUMMARY</span><h4>Incident activity</h4><div class="incident-total"><strong>${num(group.incidents.length)}</strong><span>incidents in this selection</span></div><p class="area-note">Approx. 500 m area · ${yearLabel(state.year)}</p><table class="category-table"><caption class="sr-only">Incidents by year and broad category</caption><thead><tr><th>Year</th><th>Category</th><th>Count</th></tr></thead><tbody>${rows.map(([year,category,count])=>`<tr><td>${esc(year)}</td><td><span class="category-chip">${esc(category)}</span></td><td>${num(count)}</td></tr>`).join('')}</tbody></table></div>`;
   }
   function updateIncidents() {
     currentIncidents=filterIncidents();const located=currentIncidents.filter(isLocated);const missing=currentIncidents.length-located.length;
@@ -167,13 +167,136 @@
     // Canvas renders generalized area summaries without property locations.
     groups.forEach(group=>{
       const a=D.addresses[group.address];
-      const marker=L.circleMarker([a.lat,a.lng],{radius:Math.min(11,2.4+Math.log2(group.incidents.length+1)*1.1),color:'#467d9d',weight:.55,fillColor:'#739ab3',fillOpacity:.38,pane:'incidentPane'});
+      const marker=L.circleMarker([a.lat,a.lng],{radius:Math.min(10,2+Math.log2(group.incidents.length+1)*1.05),color:'#467d9d',weight:.55,fillColor:'#739ab3',fillOpacity:.32,pane:'incidentPane'});
       marker.bindPopup(()=>incidentPopup(group),{className:'area-popup',minWidth:280,maxWidth:340,maxHeight:380});marker.addTo(incidentLayer);
     });
   }
+  const questions={
+    response:'How quickly do crews respond?',
+    idle:'How much capacity is idle?',
+    compare:'How do stations compare?',
+    trucks:'Which trucks respond most often?'
+  };
+  function clock(value){
+    const seconds=Math.round(value*60);
+    return Math.floor(seconds/60)+'m '+String(seconds%60).padStart(2,'0')+'s';
+  }
+  function truckRows(){
+    return window.VFRS_TRUCKS.records.filter(r=>r.year===state.year);
+  }
+  const card=id=>$(id).closest('section');
+  const main=$('primary');
+  const panel=$('panel-scroll');
+  function fold(title,element){
+    const box=document.createElement('details');
+    box.className='more';
+    box.innerHTML='<summary>'+title+'</summary>';
+    box.append(element);
+    panel.append(box);
+    return box;
+  }
+  const trend=fold('Explore trends over time',card('response-chart'));
+  trend.append(card('idle-chart'));
+  const share=fold('Incident share',card('share-chart'));
+  const detail=fold('Behind the averages',document.querySelector('.detail-card'));
+  const coverage=fold('Map coverage',document.querySelector('.coverage-strip'));
+  const table=fold('Station data and CSV',document.querySelector('.comparison-card'));
+  main.append(card('threshold-chart'));
+  const idleView=document.createElement('section');
+  idleView.className='chart-card';
+  idleView.innerHTML='<h3>How a two-unit station works</h3><div id="units-demo"></div><div class="chart-wrap"><canvas id="capacity"></canvas></div>';
+  main.append(idleView);
+  const demo=['Neither out','One out','Both out'].map((t,i)=>`<div><b>${t}</b><div class="pair">${[0,1].map(j=>`<i class="${j<i?'out':''}">${j<i?'Out':'Idle'}</i>`).join('')}</div>${100-i*50}% idle</div>`).join('');
+  $('units-demo').innerHTML=demo;
+  const definitions=[
+    ['Response time','Notification → Roll → Arrival','The clock starts when the unit is notified and stops at arrival. Each non-cancelled unit response counts once. Four and six minutes are comparison thresholds.'],
+    ['Occupied time','Notification → Clear or cancellation','A cancelled assignment counts until cancellation. Overlapping intervals for the same truck count once.'],
+    ['Idle capacity and fully idle time',demo,'Idle capacity counts unoccupied unit-hours. Fully idle time counts station-hours with no unit assigned. Training and maintenance can also affect availability.'],
+    ['Operating units','4 × 2 units + 6 × 1 unit = 14','The estimate assumes two crewed units at Stations 1, 2, 3 and 5 and one elsewhere. A crew may use several truck IDs.'],
+    ['Simultaneous deployment','One out → Two out → One out','Two trucks can attend the same call or separate calls. Busy time excludes periods when neither is assigned.'],
+    ['90th percentile','● ● ● ● ● ● ● ● ● ○','About nine in ten recorded responses took this long or less.'],
+    ['Truck assignments','One call × three trucks = three assignments','Workload includes cancellations. Nine unmapped codes are excluded. Select a truck to explore its incident types.']
+  ];
+  $('definitions').innerHTML=definitions.map(([title,art,body],i)=>`<section id="def${i}"><h3>${title}</h3><div class="illustration">${art}</div><p>${body}</p></section>`).join('');
+  function guide(index){
+    $('methods').showModal();
+    $('definitions').scrollTop=$('def'+index).offsetTop;
+  }
+  $('guide').onclick=()=>guide(0);
+  $('kpis').onclick=e=>{
+    const button=e.target.closest('[data-def]');
+    if(button)guide(Number(button.dataset.def));
+  };
+  function legendMetric(){
+    const label=$('map-metric').selectedOptions[0].textContent;
+    document.querySelector('.legend').innerHTML='<span class="legend-station"></span>'+label+($('show-incidents').checked?' · Larger circles show more incidents':'');
+    document.querySelector('.workspace').dataset.metric=state.mapMetric;
+  }
+  $('show-incidents').addEventListener('change',legendMetric);
+  $('measure').onchange=()=>{compare();updateStationMarkers();};
+  $('choices').onchange=e=>toggleStation(e.target.value);
+  $('choices').onclick=e=>{if(e.target.tagName==='BUTTON'){chosen.clear();render();}};
+  function compare(){
+    const key=$('measure').value;
+    state.mapMetric={avg:'response',idle_pct:'idle',empty_pct:'empty',units:'units',incidents:'incidents'}[key];
+    $('map-metric').value=state.mapMetric;
+    legendMetric();
+    const stations=D.stations.filter(st=>!chosen.size||chosen.has(String(st.id)));
+    $('choices').innerHTML='<button class="quiet-button">All stations</button>'+D.stations.map(st=>`<label><input type="checkbox" value="${st.id}" ${chosen.has(String(st.id))?'checked':''}>${st.label}</label>`).join('');
+    const value=st=>key==='units'?st.units:annual(String(st.id))[key]*(key.endsWith('pct')?100:1);
+    const mean=D.stations.reduce((sum,st)=>sum+value(st),0)/D.stations.length;
+    const format=v=>key==='avg'?clock(v):key.endsWith('pct')?fixed(v)+'%':fixed(v,1);
+    $('benchmark').textContent='Dashed line · Average across all 10 stations '+format(mean);
+    drawChart('compare-chart','bar',{labels:stations.map(st=>st.label),datasets:[
+      {label:$('measure').selectedOptions[0].textContent,data:stations.map(value),backgroundColor:'#355d78',maxBarThickness:42},
+      {type:'line',label:'Station average',data:stations.map(()=>mean),borderColor:'#bd623f',borderDash:[5,4],pointRadius:stations.length===1?5:0,order:-1}
+    ]},{scales:{y:{beginAtZero:true}},plugins:{tooltip:{callbacks:{label:c=>format(c.raw)}}}});
+  }
+  function present(){
+    const view=state.view;
+    const s=annual();
+    const response=view==='response',idle=view==='idle',comparison=view==='compare';
+    $('view-title').textContent=questions[view];
+    $('station-select').parentElement.hidden=comparison;
+    $('compare-box').hidden=!comparison;
+
+    $('kpis').hidden=comparison;
+    $('reading').hidden=comparison;
+    card('threshold-chart').hidden=!response;
+    idleView.hidden=!idle;
+    trend.hidden=detail.hidden=!(response||idle);
+    share.hidden=!response;
+    table.hidden=!comparison;
+
+    card('idle-chart').hidden=!idle;
+    card('response-chart').hidden=!response;
+    const heading=card(idle?'idle-chart':'response-chart').querySelector('.card-heading');
+    heading.append($('breakdown-select'));
+    document.querySelector('.data-note').hidden=true;
+    legendMetric();
+    if(comparison){compare();return;}
+    let items,reading;
+    if(response){
+      const t=window.VFRS_THRESHOLDS.summarize(D.incidents,state.station,state.year);
+      items=[['Average',clock(s.avg),0],['Within 4 min',pct(t.rate4),0],['Within 6 min',pct(t.rate6),0]];
+      reading=`${num(t.within6)} of ${num(t.total)} unit responses arrived within six minutes.`;
+    }else if(idle){
+      items=[['Idle capacity',pct(s.idle_pct),2],['Fully idle time',pct(s.empty_pct),2],['Idle unit-hours',num(s.idle),3]];
+      reading='Idle capacity counts unit-hours. Fully idle time counts hours with no units out.';
+      const list=D.stations.filter(st=>state.station==='all'||String(st.id)===state.station);
+      const values=list.map(st=>annual(String(st.id)).idle_pct*100);
+      drawChart('capacity','bar',{labels:list.map(st=>st.label),datasets:['Idle','Occupied'].map((label,i)=>({label,data:values.map(v=>i?100-v:v),backgroundColor:i?'#be8050':'#547b67',maxBarThickness:24}))},{indexAxis:'y',scales:{x:{stacked:true,max:100,ticks:{callback:v=>v+'%'}},y:{stacked:true}},plugins:{legend:{display:true,position:'bottom'},tooltip:{callbacks:{label:c=>c.dataset.label+' '+fixed(c.raw)+'%'}}}});
+    }else{
+      const rows=truckRows().filter(r=>state.station==='all'||String(r.station)===state.station).sort((a,b)=>b.assignments-a.assignments);
+      items=[['Truck IDs',rows.length,6],['Assignments',num(rows.reduce((n,r)=>n+r.assignments,0)),6],['Most assigned',rows[0]?.truck||'—',6]];
+      reading=rows.length?rows.filter(r=>r.assignments===rows.at(-1).assignments).map(r=>r.truck).join(', ')+' recorded the fewest assignments ('+num(rows.at(-1).assignments)+' per truck).':'No assignments recorded.';
+    }
+    $('reading').textContent=reading;
+    $('kpis').innerHTML=items.map(([label,value,id])=>`<button class="kpi" data-def="${id}"><small>${label} ⓘ</small><strong>${value}</strong></button>`).join('');
+  }
   function render({locate=false}={}) {
     $('panel-scroll').scrollTop=0;
-    updateControls();updateMetrics();if(state.view==='trucks')window.VFRS_TRUCK_UI?.render(state);updateShare();updateTimeCharts();updateThresholds();updateComparison();updateStationMarkers(locate);
+    updateControls();updateMetrics();present();if(state.view==='trucks')window.VFRS_TRUCK_UI?.render(state);updateShare();updateTimeCharts();updateThresholds();updateComparison();updateStationMarkers(locate);
     const token=++renderToken;
     requestAnimationFrame(()=>{if(token===renderToken)updateIncidents();});
   }
@@ -224,10 +347,10 @@
   function fitMap(){map.fitBounds(boundaryLayer?boundaryLayer.getBounds():L.latLngBounds(D.stations.map(s=>[s.lat,s.lng])),{paddingTopLeft:[45,75],paddingBottomRight:[45,90],maxZoom:12});}
   D.stations.forEach(st=>$('station-select').insertAdjacentHTML('beforeend',`<option value="${st.id}">Station ${st.label}</option>`));
   document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.view)));
-  $('station-select').addEventListener('change',e=>{state.station=e.target.value;if(state.view!=='trucks')state.view=state.station==='all'?(state.year==='all'?'overall':'year'):'station';render({locate:state.station!=='all'});});
-  $('year-select').addEventListener('change',e=>{state.year=e.target.value;if(state.view!=='trucks')state.view=state.station==='all'?(state.year==='all'?'overall':'year'):'station';render();});
+  $('station-select').addEventListener('change',e=>{state.station=e.target.value;render({locate:state.station!=='all'});});
+  $('year-select').addEventListener('change',e=>{state.year=e.target.value;render();});
   $('breakdown-select').addEventListener('change',e=>{state.breakdown=e.target.value;updateTimeCharts();});
-  $('map-metric').addEventListener('change',e=>{state.mapMetric=e.target.value;updateStationMarkers();});
+  $('map-metric').addEventListener('change',e=>{state.mapMetric=e.target.value;legendMetric();updateStationMarkers();});
   $('show-incidents').addEventListener('change',e=>{state.showIncidents=e.target.checked;updateIncidents();});
   $('show-boundary').addEventListener('change',e=>{if(boundaryLayer){if(e.target.checked)boundaryLayer.addTo(map);else map.removeLayer(boundaryLayer);}});
   $('incident-status').addEventListener('change',e=>{state.status=e.target.value;updateIncidents();});
@@ -240,8 +363,8 @@
       requestAnimationFrame(()=>{map.invalidateSize();Object.values(charts).forEach(chart=>chart.resize());});
     });
   }
-  $('comparison-body').addEventListener('click',e=>{const row=e.target.closest('[data-station]');if(row)selectStation(row.dataset.station);});
-  $('download-summary').addEventListener('click',()=>downloadCsv(`VFRS_station_comparison_${state.year}.csv`,['Period','Station','Estimated units','Incidents non-cancelled','Unit responses non-cancelled','Cancelled unit responses','Average response minutes','Average occupied minutes','Estimated idle percent'],D.stations.map(st=>{const s=annual(String(st.id));return[yearLabel(state.year),st.label,st.units,s.incidents,s.responses,s.cancelled,s.avg,s.occupied,s.idle_pct*100];})));
+  $('comparison-body').addEventListener('click',e=>{const row=e.target.closest('[data-station]');if(row)markers[row.dataset.station].openPopup();});
+  $('download-summary').addEventListener('click',()=>downloadCsv(`VFRS_station_comparison_${state.year}.csv`,['Period','Station','Estimated units','Incidents non-cancelled','Unit responses non-cancelled','Cancelled unit responses','Average response minutes','Average occupied minutes','Estimated idle percent','Fully idle percent'],D.stations.filter(st=>!chosen.size||chosen.has(String(st.id))).map(st=>{const s=annual(String(st.id));return[yearLabel(state.year),st.label,st.units,s.incidents,s.responses,s.cancelled,s.avg,s.occupied,s.idle_pct*100,s.empty_pct*100];})));
   $('download-unmatched').addEventListener('click',()=>downloadCsv(`VFRS_unlocated_summary_${state.station}_${state.year}.csv`,['Year','Category','Incident count'],categoryRows(currentIncidents.filter(i=>!isLocated(i)))));
   $('about-content').innerHTML=`<p><b>Incident counts.</b> Overall totals include all ${num(D.incidents.length)} unique source incidents. Station response metrics exclude cancelled responses and vehicles without a station mapping. Station incident counts overlap when multiple stations attend.</p><p><b>Occupied and idle.</b> Non-cancelled responses are occupied from notification to clear time; cancelled responses from notification to cancellation. Overlapping assignments for the same unit are merged. Capacity is estimated at two units for Stations 1, 2, 3 and 5 and one for all other stations. Activity above that estimate is flagged and idle capacity is capped at zero.</p><p><b>Time and reporting.</b> Aggregate statistics are calculated from source alarm dates and times; these are not included in the incident layer. Occupancy hours follow the inferred actual intervals. Daytime is 07:00–19:00. Seasons are winter Dec–Feb, spring Mar–May, summer Jun–Aug and autumn Sep–Nov. Times crossing midnight assume the next day; time-only fields cannot establish multi-day event duration.</p><p><b>Presentation privacy.</b> Incident locations are grouped into approximate 500-metre grid areas. Popups and unlocated downloads show broad categories and reporting years only. Incident IDs, street addresses, exact dates and times, detailed descriptions, unit identifiers and individual response durations are excluded from the distributed incident data. These generalized summaries reduce detail; they are not a guarantee of anonymity.</p><p><b>Incident locations.</b> Addresses were matched locally to <a href="${esc(D.sources.addresses.replace('/query',''))}" target="_blank" rel="noopener">official York Region address points</a> downloaded ${esc(D.sources.addressReferenceDate)}. No incident addresses were submitted to a geocoding service. Multiple matching reference points are accepted only within 50 metres; otherwise locations remain unmatched. Current address points may differ from historical incident locations.</p><p><b>Map filters.</b> The incident-status selector filters map points and matching coverage only. Charts and KPIs retain their stated non-cancelled and occupied-capacity definitions. Unmapped incidents remain in overall incident totals and the incident map, but not station metrics.</p><p><b>Station locations.</b> Coordinates were supplied by the user. Unit-code assignment indicates nominal station affiliation, not confirmed dispatch location. Estimated idle capacity does not account for training, inspections or maintenance. Basemap tiles are the only live map requests.</p>`;
   $('about-content').insertAdjacentHTML('afterbegin',
